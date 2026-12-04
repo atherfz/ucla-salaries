@@ -191,18 +191,17 @@
     (data.unavailable.length ? ` ${data.unavailable.length === 1 ? "One case is" : data.unavailable.length + " cases are"} ` +
       "omitted because the board's decision document could not be retrieved." : "");
 
-  // Category chips, plus "All". Counts include the reinstatement and appendix sections but not
-  // follow-on actions (a board acting because another board already acted on the same conduct),
-  // so each episode of conduct is counted once; follow-ons stay listed in their own section.
+  // Category chips, plus "All". Each count is the number of cases that clicking the chip lists,
+  // follow-on actions included, under the current search and state/year/type filters (see
+  // updateChips). Only a case's main category counts, as in the category filter itself.
   let activeCat = "", activeGroup = "";
-  const counted = data.cases.filter((c) => c.section !== "followon");
-  const chipData = [["", "All categories", counted.length]].concat(
-    data.categories.map((cat) => [cat, cat, counted.filter((c) => c.category === cat).length]).filter((x) => x[2] > 0)
+  const chipData = [["", "All categories"]].concat(
+    data.categories.filter((cat) => data.cases.some((c) => c.category === cat)).map((cat) => [cat, cat])
   );
   const byGroup = {};
   data.cases.forEach((c) => { if (c.group) (byGroup[c.group] = byGroup[c.group] || []).push(c); });
   $("chips").innerHTML = chipData
-    .map(([val, label, n]) => `<button class="chip" data-cat="${esc(val)}" aria-pressed="${val === "" }">${esc(label)}<span class="n">${n}</span></button>`)
+    .map(([val, label]) => `<button class="chip" data-cat="${esc(val)}" aria-pressed="${val === "" }">${esc(label)}<span class="n"></span></button>`)
     .join("");
   $("chips").addEventListener("click", (e) => {
     const b = e.target.closest(".chip");
@@ -246,12 +245,16 @@
     </article>`;
   }
 
+  function updateChips(matching) {
+    const n = { "": matching.length };
+    matching.forEach((c) => { n[c.category] = (n[c.category] || 0) + 1; });
+    document.querySelectorAll(".chip").forEach((b) => { b.querySelector(".n").textContent = n[b.dataset.cat] || 0; });
+  }
+
   function render() {
     const terms = $("q").value.trim().toLowerCase().split(/\s+/).filter((t) => t.length > 1);
     const state = $("state").value, year = $("year").value, type = $("type").value;
-    const shown = data.cases.filter((c) => {
-      if (activeGroup) return c.group === activeGroup;
-      if (activeCat && c.category !== activeCat) return false;
+    const matching = data.cases.filter((c) => {
       if (state && c.state !== state) return false;
       if (year && c.year !== year) return false;
       if (type && c.type !== type) return false;
@@ -259,6 +262,10 @@
       const hay = (c.narrative.join(" ") + " " + c.outcome + " " + c.category + " " + c.also.join(" ") + " " + c.type + " " + c.state).toLowerCase();
       return terms.every((t) => hay.includes(t));
     });
+    updateChips(matching);
+    const shown = activeGroup
+      ? data.cases.filter((c) => c.group === activeGroup)
+      : matching.filter((c) => !activeCat || c.category === activeCat);
 
     let html = "";
     let lastCat = null;
